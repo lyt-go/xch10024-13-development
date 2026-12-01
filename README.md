@@ -13,9 +13,13 @@
 .
 ├── frontend/                 Vue 3 + Vite + TypeScript 前端（唯一运行单元）
 │   ├── src/views/WorkbenchView.vue|tsx  全部模块共享工作台
+│   ├── src/components/PhotoReceivePanel.vue  到访记录的批量接收照片面板
 │   ├── src/domain/           每个模块独立数据计算与状态逻辑
+│   ├── src/domain/photoReceive.ts   批量送交申请 / 逐张明细的核对规则
 │   ├── src/api/local-service.ts   本地数据服务：列表、筛选、动作流转、导出
+│   ├── src/api/photo-receive-service.ts  批量送交、恢复续办、复核并发与追溯
 │   ├── src/data/             模块元数据 / 示例数据 / localStorage 持久化
+│   ├── scripts/verify-*.mjs  端到端业务叙事与回归验证（esbuild 打包后在 Node 跑）
 │   └── vite.config.ts        dev server 配置（open: false，无 /api 代理）
 ├── .gitignore
 └── docker-compose.yml
@@ -37,6 +41,32 @@ npm run dev
 cd frontend
 npm run build
 ```
+
+无浏览器环境下的业务验证（垫 localStorage 后在 Node 里跑完整业务叙事）：
+
+```bash
+cd frontend
+node scripts/verify-photo-receive.mjs   # 北坡 P1/P2/P3 全流程（52 项断言）
+node scripts/verify-regression.mjs      # 原有模块登记/流转/导出回归
+```
+
+## 批量接收照片索引
+
+到访记录页顶部的「批量接收照片」把同一趟到访的整组照片一次送交日志复核，规则如下：
+
+- **申请号 + 逐张落盘**：每次送交生成一个 `PRCV-xxxx` 申请号和一张待确认复核单，
+  每张照片的处理结果（已采用 / 未采用 / 待处理）独立写入
+  `field-notebook:photo-receive(-items)` 两个 localStorage 键。发送页在回执前关闭，
+  已写入的结果不丢，重新打开面板可按申请号取回，并通过「恢复送交」接着办。
+- **凭据与实际到访绑定**：照片索引新增「拍摄地点」字段，与到访点位不一致的照片
+  （如同名的南坡照片）一律未采用并记录原因，不盖签入章。
+- **签入唯一归属**：照片新增「签入复核单」字段。已被另一窗口签入别单的照片，
+  本趟到访不能重复签入，未采用原因里给出原签入去向；只有原来签入它的复核单能采用。
+- **复核并发控制**：复核单带申请版本号，照片未送全（申请仍在「送交中」）或版本不符时，
+  `完成复核` 拒绝写入、原单保留；恢复送交后再办。复核成功后复核单记录关联申请号与
+  采用照片清单，可凭原申请号追溯本次生效的照片。
+- **幂等重交**：剔除未采用照片后按原申请号重新提交，已采用照片只生效一次，
+  已完成的复核重复办理也不会重复生效。
 
 ## 业务模块
 

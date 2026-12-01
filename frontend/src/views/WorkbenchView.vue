@@ -9,6 +9,15 @@
         <button class="btn primary" data-testid="open-create" type="button" @click="openCreate">
           登记{{ meta.entity }}
         </button>
+        <button
+          v-if="meta.key === 'visit'"
+          class="btn"
+          data-testid="open-photo-receive"
+          type="button"
+          @click="showPhotoReceive = true"
+        >
+          批量接收照片
+        </button>
         <button class="btn" data-testid="export" type="button" @click="exportRows">
           导出{{ meta.name }}清单
         </button>
@@ -90,6 +99,13 @@
       <span>共 {{ total }} 条{{ meta.name }}记录</span>
       <span v-if="errorMessage" class="error-text">{{ errorMessage }}</span>
     </footer>
+
+    <PhotoReceivePanel
+      v-if="meta.key === 'visit'"
+      :open="showPhotoReceive"
+      @close="showPhotoReceive = false"
+      @changed="reload"
+    />
   </section>
 </template>
 
@@ -103,6 +119,7 @@ import {
   moduleMeta,
   runAction as applyAction,
 } from '@/api/local-service'
+import PhotoReceivePanel from '@/components/PhotoReceivePanel.vue'
 import type { EntryRow } from '@/data/types'
 
 const props = defineProps<{ moduleKey: string }>()
@@ -113,6 +130,7 @@ const errorMessage = ref('')
 const filters = ref<Record<string, string>>({})
 const filterFields = meta.fields.slice(0, 3)
 const showCreate = ref(false)
+const showPhotoReceive = ref(false)
 const creating = ref(false)
 const createValues = ref<Record<string, string>>({})
 const stats = computed(() => [
@@ -167,6 +185,11 @@ async function submitCreate() {
 
 async function runAction(action: string, row: EntryRow) {
   errorMessage.value = ''
+  // 批量接收照片由专属面板承接，不走单条动作按钮。
+  if (meta.key === 'visit' && action === '批量接收照片') {
+    showPhotoReceive.value = true
+    return
+  }
   try {
     const result = await applyAction(meta.key, Number(row.id), action)
     if (!result.ok) throw new Error(result.message)

@@ -1,10 +1,14 @@
 import { MODULE_BY_KEY } from '@/data/modules'
 import { allRows, listRows, resetRows, saveRows } from '@/data/local-store'
 import type { ActionResult, EntryRow, ModuleMeta, OverviewResult, PageResult } from '@/data/types'
+import { completeReview } from '@/api/photo-receive-service'
 import { domainFor } from '@/domain'
 
 // 会写进数据的「往回走」动作：命中就把这条记录标成异常态，看板上能一眼看出来。
 const NEGATIVE_ACTIONS = ['撤回', '撤销', '作废', '拒绝', '驳回', '停用', '忽略', '下线', '回滚']
+
+// 批量接收照片由到访页的专属面板承接，不走单条状态流转。
+const VISIT_BATCH_ACTION = '批量接收照片'
 
 export function moduleMeta(key: string): ModuleMeta {
   const meta = MODULE_BY_KEY.get(key)
@@ -50,6 +54,9 @@ export function createEntry(key: string, values: Record<string, string>): Action
 
 export function runAction(key: string, id: number, action: string): ActionResult {
   const meta = moduleMeta(key)
+  if (key === 'visit' && action === VISIT_BATCH_ACTION) {
+    return { ok: false, message: '批量接收照片请使用到访页顶部的专属操作面板' }
+  }
   const target = domainFor(key).actionTarget(action)
   if (!target) {
     return { ok: false, message: `${meta.entity}没有登记「${action}」这个动作` }
@@ -58,6 +65,17 @@ export function runAction(key: string, id: number, action: string): ActionResult
   const index = rows.findIndex((row) => Number(row.id) === id)
   if (index < 0) {
     return { ok: false, message: `没有找到编号为 ${id} 的${meta.entity}` }
+  }
+  // 日志复核的「完成复核」要校验关联送交申请：照片未送全或版本冲突时原单保留。
+  if (key === 'review' && action === '完成复核') {
+    const linked = String(rows[index]['关联申请号'] ?? '').trim()
+    if (linked) {
+      const result = completeReview(id)
+      if (result.code === 'NOT_LINKED') {
+        return { ok: false, message: result.message }
+      }
+      return result
+    }
   }
   const hold = meta.hold
   if (hold && action === hold.action) {
